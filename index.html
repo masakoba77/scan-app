@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>スキャンアプリ</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>スキャンアプリ</h1>
+  </header>
+
+  <main>
+    <section class="toolbar">
+      <label class="btn primary">
+        📷 撮影
+        <input id="capture-input" class="sr-only" type="file" accept="image/*" capture="environment">
+      </label>
+      <label class="btn">
+        🖼 画像を選択
+        <input id="file-input" class="sr-only" type="file" accept="image/*" multiple>
+      </label>
+      <button id="export-btn" class="btn accent" disabled>PDFで保存</button>
+    </section>
+
+    <p id="status" class="status" role="status"></p>
+    <p id="empty-msg" class="empty">撮影または画像を選択すると、ここにページが追加されます。</p>
+
+    <section id="editor" class="editor" hidden>
+      <div class="preview-wrap">
+        <canvas id="preview"></canvas>
+      </div>
+      <div class="controls">
+        <label class="field">
+          画質
+          <select id="mode-select">
+            <option value="color">カラー</option>
+            <option value="gray">グレー</option>
+            <option value="bw">白黒（文書向け）</option>
+          </select>
+        </label>
+        <button id="rotate-left" class="btn">↺ 左回転</button>
+        <button id="rotate-right" class="btn">↻ 右回転</button>
+        <button id="move-up" class="btn">↑ 前へ</button>
+        <button id="move-down" class="btn">↓ 次へ</button>
+        <button id="delete-page" class="btn danger">このページを削除</button>
+      </div>
+    </section>
+
+    <section class="pages">
+      <h2>ページ <span id="page-count"></span></h2>
+      <ol id="page-list" class="page-list"></ol>
+    </section>
+  </main>
+
+  <script src="pdf.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
