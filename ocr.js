@@ -1,6 +1,7 @@
 // 文字認識（OCR）。Tesseract.js を使い、日本語の学習データ（jpn）で認識する。
 // ライブラリ本体と言語データは実行時に CDN から読み込むため、リポジトリには含めない。
 
+const OCR_LIB_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 const OCR_LANG = "jpn";
 const OCR_LANG_PATH = "https://cdn.jsdelivr.net/npm/@tesseract.js-data/jpn/4.0.0_best_int";
 

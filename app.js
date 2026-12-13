@@ -14,6 +14,7 @@ const els = {
   pick: $("file-input"),
   exportBtn: $("export-btn"),
   ocr: $("ocr-toggle"),
+  offlinePrep: $("offline-prep"),
   warp: $("warp-toggle"),
   warpHint: $("warp-hint"),
   status: $("status"),
@@ -288,6 +289,41 @@ els.del.addEventListener("click", () => {
   state.selected = Math.min(state.selected, state.pages.length - 1);
   setStatus("ページを削除しました。");
   render();
+});
+
+// オフライン対応：サービスワーカーを登録（http(s) のみ対応）
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+// 文字認識に必要なファイル（ライブラリ・ワーカー・言語データ）を取得してキャッシュする
+els.offlinePrep.addEventListener("click", async () => {
+  els.offlinePrep.disabled = true;
+  try {
+    setStatus("オフライン準備中…（文字認識のファイルを取得します）");
+    await fetch(OCR_LIB_URL, { cache: "no-store" }); // サービスワーカー経由で保存される
+    if (!navigator.serviceWorker?.controller) {
+      setStatus("一度ページを再読み込みしてから、もう一度「オフライン準備」を押してください。");
+      return;
+    }
+    const worker = await getOcrWorker();
+    // 1回認識させ、言語データまで読み込まれた状態にする
+    const probe = document.createElement("canvas");
+    probe.width = 240;
+    probe.height = 64;
+    const pc = probe.getContext("2d");
+    pc.fillStyle = "#fff";
+    pc.fillRect(0, 0, 240, 64);
+    pc.fillStyle = "#000";
+    pc.font = "36px sans-serif";
+    pc.fillText("OCR 2026", 16, 46);
+    await worker.recognize(probe);
+    setStatus("準備完了。このページを開いた状態で、オフラインでも文字認識できます。");
+  } catch (err) {
+    setStatus(`オフライン準備に失敗しました: ${err.message}`);
+  } finally {
+    els.offlinePrep.disabled = false;
+  }
 });
 
 els.exportBtn.addEventListener("click", async () => {
