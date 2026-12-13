@@ -84,12 +84,59 @@ function buildZip(files) {
   return new Blob(parts, { type: "application/zip" });
 }
 
-function xlsxSheetXml(label) {
+// 列番号(1始まり)を Excel の列名に変換する (1→A, 27→AA)
+function columnName(n) {
+  let s = "";
+  while (n > 0) {
+    s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function xmlEscape(text) {
+  return text
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "") // XMLで使えない制御文字を除去
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// cells: [{ row, col, text }]（行・列は1始まり）
+function xlsxSheetXml(label, cells, textCol) {
+  const rows = new Map();
+  const add = (row, col, text) => {
+    if (!rows.has(row)) rows.set(row, []);
+    rows.get(row).push({ col, text });
+  };
+  add(1, 1, label);
+  for (const c of cells) add(c.row, c.col, c.text);
+
+  const rowXml = [...rows.keys()]
+    .sort((a, b) => a - b)
+    .map((r) => {
+      const cs = rows
+        .get(r)
+        .sort((a, b) => a.col - b.col)
+        .map(
+          (c) =>
+            `<c r="${columnName(c.col)}${r}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(c.text)}</t></is></c>`
+        )
+        .join("");
+      return `<row r="${r}">${cs}</row>`;
+    })
+    .join("");
+
+  const cols = textCol
+    ? `<cols><col min="${textCol}" max="${textCol}" width="60" customWidth="1"/></cols>`
+    : "";
+
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
     `xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-    `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${label}</t></is></c></row></sheetData>` +
+    `${cols}<sheetData>${rowXml}</sheetData>` +
     `<drawing r:id="rId1"/></worksheet>`
   );
 }
@@ -128,9 +175,31 @@ function buildXlsx(images, maxDisplayPx = 720) {
     `</Relationships>`;
 
   // 画像ごとに表示サイズを決定（横幅 maxDisplayPx 以内、縦横比維持）
-  const sizes = images.map((img) => {
+  // 既定の行の高さ(20px)・列の幅(64px)から、画像が占める行数・列数を求める
+  const ROW_PX = 20;
+  const COL_PX = 64;
+  const IMAGE_TOP_ROW = 3; // 画像は3行目から配置する
+  const layouts = images.map((img) => {
     const s = Math.min(1, maxDisplayPx / img.w);
-    return { cx: Math.round(img.w * s * EMU_PER_PX), cy: Math.round(img.h * s * EMU_PER_PX) };
+    const cx = Math.round(img.w * s * EMU_PER_PX);
+    const cy = Math.round(img.h * s * EMU_PER_PX);
+    const colsSpanned = Math.ceil((cx / EMU_PER_PX) / COL_PX);
+    return { cx, cy, scale: s, textCol: colsSpanned + 2 }; // 画像の右に1列空けて文字を置く
+  });
+
+  // 認識した行を、画像上の縦位置に合わせて行へ割り当てる（重なる場合は下へずらす）
+  const textCells = images.map((img, i) => {
+    const { scale, textCol } = layouts[i];
+    const used = new Set();
+    return img.lines
+      .slice()
+      .sort((a, b) => a.y0 - b.y0)
+      .map((line) => {
+        let row = IMAGE_TOP_ROW + Math.floor((line.y0 * scale) / ROW_PX);
+        while (used.has(row)) row++;
+        used.add(row);
+        return { row, col: textCol, text: line.text };
+      });
   });
 
   // 内容タイプ
@@ -178,9 +247,10 @@ function buildXlsx(images, maxDisplayPx = 720) {
   // 各シート・描画・画像
   images.forEach((img, i) => {
     const k = i + 1;
-    add(`xl/worksheets/sheet${k}.xml`, xlsxSheetXml(`${k}ページ`));
+    const { cx, cy, textCol } = layouts[i];
+    add(`xl/worksheets/sheet${k}.xml`, xlsxSheetXml(`${k}ページ`, textCells[i], textCol));
     add(`xl/worksheets/_rels/sheet${k}.xml.rels`, rels([["rId1", "drawing", `../drawings/drawing${k}.xml`]]));
-    add(`xl/drawings/drawing${k}.xml`, xlsxDrawingXml(sizes[i].cx, sizes[i].cy));
+    add(`xl/drawings/drawing${k}.xml`, xlsxDrawingXml(cx, cy));
     add(`xl/drawings/_rels/drawing${k}.xml.rels`, rels([["rId1", "image", `../media/image${k}.jpeg`]]));
     files.push({ name: `xl/media/image${k}.jpeg`, data: img.bytes });
   });

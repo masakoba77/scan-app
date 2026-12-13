@@ -21,6 +21,10 @@
         🖼 画像を選択
         <input id="file-input" class="sr-only" type="file" accept="image/*" multiple>
       </label>
+      <label class="btn">
+        <input id="ocr-toggle" type="checkbox" checked>
+        文字認識する
+      </label>
       <button id="export-btn" class="btn accent" disabled>Excelで保存</button>
     </section>
 
@@ -54,7 +58,9 @@
     </section>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <script src="xlsx.js"></script>
+  <script src="ocr.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

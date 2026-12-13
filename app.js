@@ -13,6 +13,7 @@ const els = {
   capture: $("capture-input"),
   pick: $("file-input"),
   exportBtn: $("export-btn"),
+  ocr: $("ocr-toggle"),
   status: $("status"),
   emptyMsg: $("empty-msg"),
   editor: $("editor"),
@@ -265,15 +266,29 @@ els.del.addEventListener("click", () => {
 els.exportBtn.addEventListener("click", async () => {
   if (state.pages.length === 0) return;
   els.exportBtn.disabled = true;
+  const useOcr = els.ocr.checked;
+  const total = state.pages.length;
+  let ocrError = null;
+  let recognizedLines = 0;
   try {
     const images = [];
-    for (let i = 0; i < state.pages.length; i++) {
-      setStatus(`Excel作成中… ${i + 1}/${state.pages.length}`);
+    for (let i = 0; i < total; i++) {
       const out = renderPage(state.pages[i]);
+      setStatus(`画像を変換中… ${i + 1}/${total}`);
       const blob = await new Promise((resolve, reject) =>
         out.toBlob((b) => (b ? resolve(b) : reject(new Error("画像の変換に失敗しました"))), "image/jpeg", 0.9)
       );
-      images.push({ bytes: new Uint8Array(await blob.arrayBuffer()), w: out.width, h: out.height });
+      let lines = [];
+      if (useOcr && !ocrError) {
+        setStatus(`文字認識中… ${i + 1}/${total}（初回は言語データの取得に時間がかかります）`);
+        try {
+          lines = await recognizeCanvas(out);
+          recognizedLines += lines.length;
+        } catch (err) {
+          ocrError = err.message; // 以降のページは文字認識を省略し、画像のみ出力する
+        }
+      }
+      images.push({ bytes: new Uint8Array(await blob.arrayBuffer()), w: out.width, h: out.height, lines });
     }
     const xlsx = buildXlsx(images);
     const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
@@ -285,7 +300,13 @@ els.exportBtn.addEventListener("click", async () => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setStatus(`${images.length} ページのExcelファイルを保存しました。`);
+    if (ocrError) {
+      setStatus(`${total} ページを保存しました。文字認識は失敗したため画像のみです（${ocrError}）`);
+    } else if (useOcr) {
+      setStatus(`${total} ページのExcelファイルを保存しました（認識した行: ${recognizedLines}）。`);
+    } else {
+      setStatus(`${total} ページのExcelファイルを保存しました。`);
+    }
   } catch (err) {
     setStatus(`エラー: ${err.message}`);
   } finally {
