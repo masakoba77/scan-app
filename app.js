@@ -1,6 +1,6 @@
-// スキャンアプリ本体。ページ単位で画質・回転を調整し、PDFとして保存する。
+// スキャンアプリ本体。ページ単位で画質・回転を調整し、Excelとして保存する。
 
-const MAX_SIDE = 2000; // 取り込み時の長辺上限(px)。PDFサイズと処理時間の抑制用
+const MAX_SIDE = 2000; // 取り込み時の長辺上限(px)。ファイルサイズと処理時間の抑制用
 const THUMB_WIDTH = 160;
 
 const state = {
@@ -268,24 +268,24 @@ els.exportBtn.addEventListener("click", async () => {
   try {
     const images = [];
     for (let i = 0; i < state.pages.length; i++) {
-      setStatus(`PDF作成中… ${i + 1}/${state.pages.length}`);
+      setStatus(`Excel作成中… ${i + 1}/${state.pages.length}`);
       const out = renderPage(state.pages[i]);
       const blob = await new Promise((resolve, reject) =>
         out.toBlob((b) => (b ? resolve(b) : reject(new Error("画像の変換に失敗しました"))), "image/jpeg", 0.9)
       );
       images.push({ bytes: new Uint8Array(await blob.arrayBuffer()), w: out.width, h: out.height });
     }
-    const pdf = buildPdf(images);
+    const xlsx = buildXlsx(images);
     const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
-    const url = URL.createObjectURL(pdf);
+    const url = URL.createObjectURL(xlsx);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `scan-${stamp}.pdf`;
+    a.download = `scan-${stamp}.xlsx`;
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setStatus(`${images.length} ページのPDFを保存しました。`);
+    setStatus(`${images.length} ページのExcelファイルを保存しました。`);
   } catch (err) {
     setStatus(`エラー: ${err.message}`);
   } finally {
