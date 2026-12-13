@@ -14,6 +14,8 @@ const els = {
   pick: $("file-input"),
   exportBtn: $("export-btn"),
   ocr: $("ocr-toggle"),
+  warp: $("warp-toggle"),
+  warpHint: $("warp-hint"),
   status: $("status"),
   emptyMsg: $("empty-msg"),
   editor: $("editor"),
@@ -55,7 +57,17 @@ async function addFiles(files) {
   for (let i = 0; i < images.length; i++) {
     setStatus(`読み込み中… ${i + 1}/${images.length}`);
     const src = await fileToCanvas(images[i]);
-    state.pages.push({ src, rotation: 0, mode: "gray", rendered: null, thumbUrl: null });
+    const quad = detectDocumentQuad(src); // 書類の四隅（検出できなければ null）
+    state.pages.push({
+      src, // 元の画像
+      quad, // 四隅 [左上, 右上, 右下, 左下]
+      warp: true, // 台形補正を適用するか
+      warped: null, // 補正後の画像（キャッシュ）
+      rotation: 0,
+      mode: "gray",
+      rendered: null,
+      thumbUrl: null,
+    });
   }
   state.selected = state.pages.length - 1;
   setStatus(`${images.length} ページを追加しました。`);
@@ -135,9 +147,16 @@ function applyMode(src, mode) {
   return canvas;
 }
 
+// 台形補正後の画像。四隅が検出できている場合のみ使い、結果はキャッシュする
+function baseImage(page) {
+  if (!page.warp || !page.quad) return page.src;
+  if (!page.warped) page.warped = warpPerspective(page.src, page.quad);
+  return page.warped;
+}
+
 function renderPage(page) {
   if (!page.rendered) {
-    page.rendered = applyMode(rotateCanvas(page.src, page.rotation), page.mode);
+    page.rendered = applyMode(rotateCanvas(baseImage(page), page.rotation), page.mode);
   }
   return page.rendered;
 }
@@ -206,6 +225,11 @@ function renderEditor() {
   els.preview.height = out.height;
   els.preview.getContext("2d").drawImage(out, 0, 0);
   els.mode.value = page.mode;
+  els.warp.checked = page.warp;
+  els.warp.disabled = !page.quad;
+  els.warpHint.textContent = page.quad
+    ? "書類の輪郭を検出しました"
+    : "書類の輪郭を検出できませんでした（補正なし）";
 }
 
 function updateButtons() {
@@ -237,6 +261,9 @@ els.pick.addEventListener("change", (e) => {
 
 els.mode.addEventListener("change", () =>
   editSelected((p) => (p.mode = els.mode.value))
+);
+els.warp.addEventListener("change", () =>
+  editSelected((p) => (p.warp = els.warp.checked))
 );
 els.rotLeft.addEventListener("click", () =>
   editSelected((p) => (p.rotation = (p.rotation + 3) % 4))

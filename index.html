@@ -44,6 +44,11 @@
             <option value="bw">白黒（文書向け）</option>
           </select>
         </label>
+        <label class="btn">
+          <input id="warp-toggle" type="checkbox" checked>
+          台形補正
+        </label>
+        <span id="warp-hint" class="hint"></span>
         <button id="rotate-left" class="btn">↺ 左回転</button>
         <button id="rotate-right" class="btn">↻ 右回転</button>
         <button id="move-up" class="btn">↑ 前へ</button>
@@ -62,6 +67,8 @@
   <script src="xlsx.js"></script>
   <script src="enhance.js"></script>
   <script src="ocr.js"></script>
+  <script src="detect.js"></script>
+  <script src="warp.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

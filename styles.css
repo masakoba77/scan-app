@@ -93,6 +93,7 @@ main {
   margin-top: 12px;
 }
 .field { display: inline-flex; align-items: center; gap: 6px; }
+.hint { font-size: 0.85rem; color: #6b7280; }
 select {
   font: inherit;
   padding: 7px 8px;
