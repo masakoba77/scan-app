@@ -40,6 +40,10 @@ async function fileToCanvas(file) {
   } catch {
     bitmap = await createImageBitmap(file);
   }
+  if (bitmap.width * bitmap.height > MAX_PIXELS) {
+    bitmap.close?.();
+    throw new Error("画像の画素数が多すぎます");
+  }
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
@@ -49,15 +53,36 @@ async function fileToCanvas(file) {
   return canvas;
 }
 
+// 入力の制限：1ファイルの大きさ・取り込み枚数・画像の画素数（メモリの使い過ぎ防止）
+const MAX_FILE_BYTES = 30 * 1024 * 1024;
+const MAX_PAGES = 100;
+const MAX_PIXELS = 60_000_000;
+
 async function addFiles(files) {
-  const images = [...files].filter((f) => f.type.startsWith("image/"));
-  if (images.length === 0) {
+  const picked = [...files].filter((f) => f.type.startsWith("image/"));
+  if (picked.length === 0) {
     setStatus("画像ファイルを選択してください。");
     return;
   }
+  const tooBig = picked.filter((f) => f.size > MAX_FILE_BYTES);
+  const images = picked.filter((f) => f.size <= MAX_FILE_BYTES);
+  if (state.pages.length + images.length > MAX_PAGES) {
+    setStatus(`ページ数の上限（${MAX_PAGES}枚）を超えるため、取り込めません。`);
+    return;
+  }
+  if (tooBig.length > 0) {
+    setStatus(`${tooBig.length} 件は 1 ファイル ${MAX_FILE_BYTES / 1024 / 1024}MB を超えるため除外しました。`);
+  }
+  if (images.length === 0) return;
   for (let i = 0; i < images.length; i++) {
     setStatus(`読み込み中… ${i + 1}/${images.length}`);
-    const src = await fileToCanvas(images[i]);
+    let src;
+    try {
+      src = await fileToCanvas(images[i]);
+    } catch (err) {
+      setStatus(`${images[i].name || "画像"} を読み込めませんでした：${err.message}`);
+      continue;
+    }
     const quad = detectDocumentQuad(src); // 書類の四隅（検出できなければ null）
     state.pages.push({
       src, // 元の画像
