@@ -233,7 +233,14 @@ function renderEditor() {
     : "書類の輪郭を検出できませんでした（補正なし）";
 }
 
+function updateExportLabel() {
+  els.exportBtn.textContent = navigator.onLine === false ? "JPGで保存（オフライン）" : "Excelで保存";
+}
+window.addEventListener("online", () => { updateExportLabel(); updateButtons(); });
+window.addEventListener("offline", () => { updateExportLabel(); updateButtons(); });
+
 function updateButtons() {
+  updateExportLabel();
   const has = state.pages.length > 0;
   const i = state.selected;
   els.exportBtn.disabled = !has;
@@ -326,9 +333,56 @@ els.offlinePrep.addEventListener("click", async () => {
   }
 });
 
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// オフライン時の保存：文字認識は行わず、各ページを JPG で保存する。
+// 1ページなら .jpg、複数ページなら全ページを入れた .zip にする。
+async function saveAsJpg() {
+  const total = state.pages.length;
+  const files = [];
+  for (let i = 0; i < total; i++) {
+    setStatus(`JPG作成中… ${i + 1}/${total}`);
+    const out = renderPage(state.pages[i]);
+    const blob = await new Promise((resolve, reject) =>
+      out.toBlob((b) => (b ? resolve(b) : reject(new Error("画像の変換に失敗しました"))), "image/jpeg", 0.9)
+    );
+    files.push({
+      name: `page-${String(i + 1).padStart(3, "0")}.jpg`,
+      data: new Uint8Array(await blob.arrayBuffer()),
+    });
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
+  if (total === 1) {
+    downloadBlob(new Blob([files[0].data], { type: "image/jpeg" }), `scan-${stamp}.jpg`);
+    setStatus("1 ページを JPG で保存しました（オフライン）。");
+  } else {
+    downloadBlob(buildZip(files), `scan-${stamp}.zip`);
+    setStatus(`${total} ページを JPG（zip）で保存しました（オフライン）。`);
+  }
+}
+
 els.exportBtn.addEventListener("click", async () => {
   if (state.pages.length === 0) return;
   els.exportBtn.disabled = true;
+  if (navigator.onLine === false) {
+    try {
+      await saveAsJpg();
+    } catch (err) {
+      setStatus(`エラー: ${err.message}`);
+    } finally {
+      updateButtons();
+    }
+    return;
+  }
   const useOcr = els.ocr.checked;
   const total = state.pages.length;
   let ocrError = null;
